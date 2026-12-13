@@ -12,8 +12,14 @@ const (
 	// StationObsRainfallID is the rainfall station observation dataset ID.
 	StationObsRainfallID = "O-A0002-001"
 
+	// StationObsSynopticID is the 10-minute synoptic weather station observation dataset ID.
+	StationObsSynopticID = "O-A0003-001"
+
 	// StationObsUVIndexID is the daily maximum UV index dataset ID.
 	StationObsUVIndexID = "O-A0005-001"
+
+	// StationObsOzoneID is the Taipei station total ozone observation dataset ID.
+	StationObsOzoneID = "O-A0006-002"
 )
 
 // StationObsService handles communication with observation station endpoints of the CWA API.
@@ -71,17 +77,27 @@ type StationWeather struct {
 	WeatherElement StationWeatherElement `json:"WeatherElement"`
 }
 
-// StationWeatherElement holds the observed weather measurements for a station.
+// StationWeatherElement holds the observed weather measurements for a station (O-A0001-001 and O-A0003-001).
 type StationWeatherElement struct {
-	Weather          string                `json:"Weather,omitempty"`
-	Now              *StationPrecipitation `json:"Now,omitempty"`
-	WindDirection    string                `json:"WindDirection,omitempty"`
-	WindSpeed        string                `json:"WindSpeed,omitempty"`
-	AirTemperature   string                `json:"AirTemperature,omitempty"`
-	RelativeHumidity string                `json:"RelativeHumidity,omitempty"`
-	AirPressure      string                `json:"AirPressure,omitempty"`
-	GustInfo         *GustInfo             `json:"GustInfo,omitempty"`
-	DailyExtreme     *DailyExtreme         `json:"DailyExtreme,omitempty"`
+	Weather               string                `json:"Weather,omitempty"`
+	VisibilityDescription string                `json:"VisibilityDescription,omitempty"`
+	SunshineDuration      string                `json:"SunshineDuration,omitempty"`
+	Now                   *StationPrecipitation `json:"Now,omitempty"`
+	WindDirection         string                `json:"WindDirection,omitempty"`
+	WindSpeed             string                `json:"WindSpeed,omitempty"`
+	AirTemperature        string                `json:"AirTemperature,omitempty"`
+	RelativeHumidity      string                `json:"RelativeHumidity,omitempty"`
+	AirPressure           string                `json:"AirPressure,omitempty"`
+	UVIndex               string                `json:"UVIndex,omitempty"`
+	Max10MinAverage       *Max10MinAverage      `json:"Max10MinAverage,omitempty"`
+	GustInfo              *GustInfo             `json:"GustInfo,omitempty"`
+	DailyExtreme          *DailyExtreme         `json:"DailyExtreme,omitempty"`
+}
+
+// Max10MinAverage represents the maximum 10-minute average wind observation in O-A0003-001.
+type Max10MinAverage struct {
+	WindSpeed  string         `json:"WindSpeed"`
+	OccurredAt GustOccurredAt `json:"Occurred_at"`
 }
 
 // StationPrecipitation holds a precipitation measurement string.
@@ -127,6 +143,16 @@ type OccurredAt struct {
 func (s *StationObsService) GetWeather(ctx context.Context, opts *StationWeatherOptions) (*StationWeatherResponse, *http.Response, error) {
 	obs := new(StationWeatherResponse)
 	resp, err := s.client.Datastore(ctx, StationObsWeatherID, opts, obs)
+	if err != nil {
+		return nil, resp, err
+	}
+	return obs, resp, nil
+}
+
+// GetSynopticWeather gets 10-minute synoptic weather station observation data (O-A0003-001).
+func (s *StationObsService) GetSynopticWeather(ctx context.Context, opts *StationWeatherOptions) (*StationWeatherResponse, *http.Response, error) {
+	obs := new(StationWeatherResponse)
+	resp, err := s.client.Datastore(ctx, StationObsSynopticID, opts, obs)
 	if err != nil {
 		return nil, resp, err
 	}
@@ -220,6 +246,55 @@ type UVIndexLocation struct {
 func (s *StationObsService) GetUVIndex(ctx context.Context, opts *UVIndexOptions) (*UVIndexResponse, *http.Response, error) {
 	obs := new(UVIndexResponse)
 	resp, err := s.client.Datastore(ctx, StationObsUVIndexID, opts, obs)
+	if err != nil {
+		return nil, resp, err
+	}
+	return obs, resp, nil
+}
+
+// OzoneOptions specifies query parameters for O-A0006-002.
+type OzoneOptions struct {
+	Limit       int      `url:"limit,omitempty"`
+	Offset      int      `url:"offset,omitempty"`
+	ElementName []string `url:"elementName,comma,omitempty"`
+	DataTime    []string `url:"dataTime,comma,omitempty"`
+	Sort        string   `url:"sort,omitempty"` // dataTime
+}
+
+// OzoneResponse represents the response from O-A0006-002.
+type OzoneResponse struct {
+	Success string `json:"success"`
+	Result  Result `json:"result"`
+	Records struct {
+		DatasetInfo struct {
+			DatasetDescription string `json:"datasetDescription"`
+		} `json:"datasetInfo"`
+		Location OzoneLocation `json:"location"`
+	} `json:"records"`
+}
+
+// OzoneLocation holds ozone observations for the Taipei station.
+type OzoneLocation struct {
+	StationName    string         `json:"StationName"`
+	WeatherElement []OzoneElement `json:"weatherElement"`
+}
+
+// OzoneElement represents a single ozone statistical series.
+type OzoneElement struct {
+	ElementName string      `json:"elementName"`
+	Time        []OzoneTime `json:"time"`
+}
+
+// OzoneTime represents a single date/year ozone measurement entry.
+type OzoneTime struct {
+	Date  string `json:"Date"`
+	Ozone string `json:"Ozone"`
+}
+
+// GetOzone gets Taipei station total ozone observation data (O-A0006-002).
+func (s *StationObsService) GetOzone(ctx context.Context, opts *OzoneOptions) (*OzoneResponse, *http.Response, error) {
+	obs := new(OzoneResponse)
+	resp, err := s.client.Datastore(ctx, StationObsOzoneID, opts, obs)
 	if err != nil {
 		return nil, resp, err
 	}

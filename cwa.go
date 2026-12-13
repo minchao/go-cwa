@@ -40,7 +40,10 @@ type Client struct {
 	TideForecasts *TideForecastsService
 	StationObs    *StationObsService
 	Warnings      *WarningsService
+	Typhoons      *TyphoonsService
 	Earthquakes   *EarthquakesService
+	Climate       *ClimateService
+	Health        *HealthService
 	Astronomy     *AstronomyService
 }
 
@@ -64,7 +67,10 @@ func NewClient(token string, httpClient *http.Client) *Client {
 	c.TideForecasts = (*TideForecastsService)(&c.common)
 	c.StationObs = (*StationObsService)(&c.common)
 	c.Warnings = (*WarningsService)(&c.common)
+	c.Typhoons = (*TyphoonsService)(&c.common)
 	c.Earthquakes = (*EarthquakesService)(&c.common)
+	c.Climate = (*ClimateService)(&c.common)
+	c.Health = (*HealthService)(&c.common)
 	c.Astronomy = (*AstronomyService)(&c.common)
 	return c
 }

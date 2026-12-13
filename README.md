@@ -72,7 +72,7 @@ _, err := client.Datastore(context.Background(), "A-B0063-001", &cwa.SunriseSuns
 }, &raw)
 ```
 
-## Implemented APIs
+## Implemented APIs (82 / 82 OpenAPI Endpoints)
 
 ### 預報（Forecasts & TideForecasts）
 * 一般天氣預報 - 今明 36 小時天氣預報 (`F-C0032-001`)
@@ -83,21 +83,42 @@ _, err := client.Datastore(context.Background(), "A-B0063-001", &cwa.SunriseSuns
 ### 觀測（StationObs）
 * 自動氣象站 - 氣象觀測資料 (`O-A0001-001`)
 * 自動雨量站 - 雨量觀測資料 (`O-A0002-001`)
+* 氣象觀測站 - 10 分鐘綜觀氣象資料 (`O-A0003-001`)
 * 紫外線指數 - 每日紫外線指數最大值 (`O-A0005-001`)
+* 臭氧總量觀測資料 - 台北站 (`O-A0006-002`)
+* 海象監測資料 - 48 小時 / 30 天浮標站與潮位站海況監測資料 (`O-B0075-001`, `O-B0075-002`)
 
 ### 天氣警特報（Warnings）
 * 天氣特報 - 各別縣市地區目前之天氣警特報情形 (`W-C0033-001`)
 * 天氣特報 - 各別天氣警特報之內容及所影響之區域 (`W-C0033-002`)
+* 天氣特報 - 豪大雨 (`W-C0033-003`)、低溫 (`W-C0033-004`)、高溫 (`W-C0033-005`)、陸上強風 (`W-C0033-006`)、濃霧 (`W-C0033-010`)
 
-### 地震（Earthquakes）
-* 顯著有感地震報告 (`E-A0015-001`)
-* 小區域有感地震報告 (`E-A0016-001`)
+### 颱風（Typhoons）
+* 颱風消息與警報 - 颱風警報 (`W-C0034-001`)
+* 颱風消息與警報 - 熱帶氣旋路徑 (`W-C0034-005`)
+
+### 地震海嘯（Earthquakes）
+* 海嘯資訊資料 (`E-A0014-001`)
+* 顯著有感地震報告 - 中文 / 英文 (`E-A0015-001`, `E-A0015-002`)
+* 小區域有感地震報告 - 中文 / 英文 (`E-A0016-001`, `E-A0016-002`)
+
+### 氣候（Climate）
+* 30 天觀測資料 - 地面測站觀測資料 (`C-B0024-001`)
+* 每日雨量 - 地面測站每日雨量資料 (`C-B0025-001`)
+* 月平均 - 地面測站資料 (`C-B0027-001`)
+* 氣象測站基本資料 - 有人 / 無人氣象測站基本資料 (`C-B0074-001`, `C-B0074-002`)
+
+### 健康氣象（Health）
+* 冷傷害指數及警示 - 五日 / 未來 72 小時逐 3 小時 (`F-A0085-002`, `F-A0085-003`)
+* 溫差提醒指數及警示 - 五日 / 未來 72 小時逐 3 小時 (`F-A0085-004`, `F-A0085-005`)
+* 熱傷害指數及警示 - 五日逐 3 小時 (`M-A0085-001`)
 
 ### 天文（Astronomy）
-* 日出日沒時刻 - 全臺各縣市年度逐日日出日沒時刻資料 (`A-B0062-001`)
+* 日出日沒時刻 (`A-B0062-001`)
+* 月出月沒時刻 (`A-B0063-001`)
 
 ### 通用查詢
-* 透過 `Client.Datastore(ctx, dataID, opts, &out)` 可存取所有 `/api/v1/rest/datastore/{dataID}` 端點
+* 透過 `Client.Datastore(ctx, dataID, opts, &out)` 可存取任意 `/api/v1/rest/datastore/{dataID}` 端點
 
 [CWA Open Data API documentation](https://opendata.cwa.gov.tw/dist/opendata-swagger.html) | [Developer Manual](https://opendata.cwa.gov.tw/devManual/instruction)
 
