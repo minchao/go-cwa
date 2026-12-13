@@ -1,68 +1,105 @@
-# go-cwb
+# go-cwa
 
-[![Tests](https://github.com/minchao/go-cwb/actions/workflows/tests.yaml/badge.svg)](https://github.com/minchao/go-cwb/actions/workflows/tests.yaml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/minchao/go-cwb)](https://goreportcard.com/report/github.com/minchao/go-cwb)
-[![codecov](https://codecov.io/gh/minchao/go-cwb/branch/master/graph/badge.svg)](https://codecov.io/gh/minchao/go-cwb)
+[![Tests](https://github.com/minchao/go-cwa/actions/workflows/tests.yaml/badge.svg)](https://github.com/minchao/go-cwa/actions/workflows/tests.yaml)
+[![Go Report Card](https://goreportcard.com/badge/github.com/minchao/go-cwa)](https://goreportcard.com/report/github.com/minchao/go-cwa)
+[![Go Reference](https://pkg.go.dev/badge/github.com/minchao/go-cwa.svg)](https://pkg.go.dev/github.com/minchao/go-cwa)
+[![codecov](https://codecov.io/gh/minchao/go-cwa/branch/master/graph/badge.svg)](https://codecov.io/gh/minchao/go-cwa)
 
-An unofficial Taiwan [Central Weather Bureau RESTful API](http://opendata.cwa.gov.tw/) library for Go.
+An unofficial Taiwan [Central Weather Administration (CWA) Open Data RESTful API](https://opendata.cwa.gov.tw/) library for Go.
 
 This package is inspired by [go-github](https://github.com/google/go-github).
 
 ## Installation
 
-```go
-go get github.com/minchao/go-cwb
+```bash
+go get github.com/minchao/go-cwa
 ```
 
 ## Usage
 
 ```go
-import "github.com/minchao/go-cwb/cwb"
+import cwa "github.com/minchao/go-cwa"
 ```
 
-You will need an account on opendata.cwa.gov.tw to get an API key.
+You will need an account on [opendata.cwa.gov.tw](https://opendata.cwa.gov.tw/) to get a member authorization key (`CWA-...`).
 
-Construct a new CWB client, then use to access the CWB API.
-For example:
+Construct a new CWA client, then use the services to access the API:
 
 ```go
-client := cwb.NewClient("APIKEY", nil)
+client := cwa.NewClient("CWA-YOUR-API-KEY", nil)
 ```
 
-Get the 36 hour weather forecasts:
+Get the 36-hour general weather forecasts (`F-C0032-001`):
 
 ```go
-forecast, _, err := client.Forecasts.Get36HourWeather(context.Background(), nil, nil)
+forecast, _, err := client.Forecasts.Get36HourWeather(context.Background(), &cwa.Forecast36HourOptions{
+	LocationName: []string{"臺北市", "宜蘭縣"},
+	ElementName:  []string{"Wx", "PoP", "MinT", "MaxT"},
+})
 if err != nil {
-    fmt.Println(err)
+	log.Fatal(err)
 }
 ```
 
-Get the 2 day townships weather forecasts by specific country:
+Get the 3-day township weather forecasts for a specific county (`F-D0047-001` ~ `F-D0047-089`):
 
 ```go
-forecast, _, err := client.Forecasts.GetTownshipsWeatherByDataId(context.Background(), cwb.FTW2DayTaipeiCity, nil, nil)
+forecast, _, err := client.Forecasts.GetTownshipsWeatherByDataID(context.Background(),
+	cwa.FTW3DayTaipeiCity,
+	nil,
+)
 ```
 
-Get the 7 day township weather forecasts by specific locations and elements:
+Get the 1-week township weather forecasts by specific locations and elements:
 
 ```go
-forecast, _, err := client.Forecasts.GetTownshipsWeatherByDataId(context.Background(),
-    cwb.FTW7DayChiayiCity,
-    []string{"阿里山鄉"},
-    []string{"MinT", "MaxT", "WeatherDescription"})
+forecast, _, err := client.Forecasts.GetTownshipsWeatherByDataID(context.Background(),
+	cwa.FTW7DayChiayiCounty,
+	&cwa.TownshipForecastOptions{
+		LocationName: []string{"阿里山鄉"},
+		ElementName:  []string{"最低溫度", "最高溫度", "天氣預報綜合描述"},
+	},
+)
+```
+
+Query any datastore endpoint directly with `Client.Datastore`:
+
+```go
+var raw map[string]any
+_, err := client.Datastore(context.Background(), "A-B0063-001", &cwa.SunriseSunsetOptions{
+	CountyName: []string{"臺北市"},
+	Date:       []string{"2026-12-13"},
+}, &raw)
 ```
 
 ## Implemented APIs
 
-* 一般天氣預報 - 今明 36 小時天氣預報 (F-C0032-001)
-* 鄉鎮天氣預報 - 單一鄉鎮市區預報資料 (F-D0047-001 - F-D0047-091)
-* 鄉鎮天氣預報 - 全臺灣各鄉鎮市區預報資料 (F-D0047-093)
-* 自動氣象站 - 氣象觀測資料 (O-A0001-001)
-* 自動雨量站 - 雨量觀測資料 (O-A0002-001)
-* 潮汐預報 - 未來 1 個月潮汐預報（F-A0021-001）
+### 預報（Forecasts & TideForecasts）
+* 一般天氣預報 - 今明 36 小時天氣預報 (`F-C0032-001`)
+* 鄉鎮天氣預報 - 單一縣市未來 3 天 / 1 週預報資料 (`F-D0047-001` ~ `F-D0047-091`)
+* 鄉鎮天氣預報 - 全臺灣各鄉鎮市區預報資料 (`F-D0047-093`)
+* 潮汐預報 - 未來 1 個月潮汐預報 (`F-A0021-001`)
 
-[CWB Open data API documentation](https://opendata.cwa.gov.tw/dist/opendata-swagger.html#/)
+### 觀測（StationObs）
+* 自動氣象站 - 氣象觀測資料 (`O-A0001-001`)
+* 自動雨量站 - 雨量觀測資料 (`O-A0002-001`)
+* 紫外線指數 - 每日紫外線指數最大值 (`O-A0005-001`)
+
+### 天氣警特報（Warnings）
+* 天氣特報 - 各別縣市地區目前之天氣警特報情形 (`W-C0033-001`)
+* 天氣特報 - 各別天氣警特報之內容及所影響之區域 (`W-C0033-002`)
+
+### 地震（Earthquakes）
+* 顯著有感地震報告 (`E-A0015-001`)
+* 小區域有感地震報告 (`E-A0016-001`)
+
+### 天文（Astronomy）
+* 日出日沒時刻 - 全臺各縣市年度逐日日出日沒時刻資料 (`A-B0062-001`)
+
+### 通用查詢
+* 透過 `Client.Datastore(ctx, dataID, opts, &out)` 可存取所有 `/api/v1/rest/datastore/{dataID}` 端點
+
+[CWA Open Data API documentation](https://opendata.cwa.gov.tw/dist/opendata-swagger.html) | [Developer Manual](https://opendata.cwa.gov.tw/devManual/instruction)
 
 ## License
 

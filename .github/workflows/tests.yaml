@@ -1,28 +1,53 @@
 name: Tests
+
 on:
-  push: { }
-  workflow_dispatch: { }
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: golangci/golangci-lint-action@v5
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9.3.0
+        with:
+          version: v2.15
+      - name: Run actionlint
+        run: make actionlint
+
   test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
         go-version:
-          - 1.x
-          - 1.15.x
-          - 1.22.x
-    runs-on: ubuntu-latest
+          - 1.24.x
+          - stable
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version: ${{ matrix.go-version }}
-      - run: make test
-      - uses: codecov/codecov-action@v4
-        if: matrix.go-version == '1.22.x'
+      - name: Run tests
+        run: make test
+      - name: Upload coverage to Codecov
+        if: matrix.go-version == 'stable'
+        uses: codecov/codecov-action@v7.1.1
         with:
+          files: ./coverage.txt
+          fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
