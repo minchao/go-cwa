@@ -3,12 +3,14 @@ package cwa
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/go-querystring/query"
 )
@@ -18,7 +20,10 @@ const (
 	defaultBaseURL     = "https://opendata.cwa.gov.tw/"
 	defaultUserAgent   = "go-cwa/" + libraryVersion
 	defaultHTTPTimeout = 30 * time.Second
-	maxErrorBodyBytes  = 1 << 20 // 1 MiB
+	maxErrorBodyBytes  = 64 << 10 // 64 KiB
+
+	// maxErrorMessageRunes caps how much of ErrorResponse.Message is included in Error().
+	maxErrorMessageRunes = 256
 )
 
 type service struct {
@@ -114,6 +119,11 @@ func (c *Client) Do(ctx context.Context, req *http.Request, v any) (*http.Respon
 		default:
 		}
 
+		// *url.Error embeds the full request URL; redact any key in the query.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			urlErr.URL = redactURL(req.URL)
+		}
 		return nil, err
 	}
 	defer func() {
@@ -180,15 +190,64 @@ type ErrorResponse struct {
 	Message string
 }
 
+// Error returns a one-line description of the error. The message is truncated to
+// maxErrorMessageRunes runes; the full body is kept in Message. An Authorization
+// query parameter in the request URL is redacted.
 func (e *ErrorResponse) Error() string {
+	msg := truncateMessage(e.Message, maxErrorMessageRunes)
 	if e.Response != nil && e.Request != nil {
 		return fmt.Sprintf("%s %s: %d %s",
-			e.Request.Method, e.Request.URL, e.StatusCode, e.Message)
+			e.Request.Method, redactURL(e.Request.URL), e.StatusCode, msg)
 	}
 	if e.Response != nil {
-		return fmt.Sprintf("%d %s", e.StatusCode, e.Message)
+		return fmt.Sprintf("%d %s", e.StatusCode, msg)
 	}
-	return fmt.Sprintf("error: %s", e.Message)
+	return fmt.Sprintf("error: %s", msg)
+}
+
+// truncateMessage shortens s to at most n runes, noting the original length in bytes.
+func truncateMessage(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	i, count := 0, 0
+	for i = range s {
+		if count == n {
+			break
+		}
+		count++
+	}
+	return fmt.Sprintf("%s…(truncated, %d bytes)", s[:i], len(s))
+}
+
+// redactURL returns u as a string with the value of any Authorization query parameter
+// replaced. It works on the raw query, so parameters that url.ParseQuery would reject
+// (bad escapes, semicolons) are still redacted, and parameter order is preserved.
+func redactURL(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+	if u.RawQuery == "" {
+		return u.String()
+	}
+	parts := strings.Split(u.RawQuery, "&")
+	redacted := false
+	for i, p := range parts {
+		key, _, _ := strings.Cut(p, "=")
+		if k, err := url.QueryUnescape(key); err == nil {
+			key = k
+		}
+		if strings.EqualFold(key, "Authorization") {
+			parts[i] = "Authorization=REDACTED"
+			redacted = true
+		}
+	}
+	if !redacted {
+		return u.String()
+	}
+	r := *u
+	r.RawQuery = strings.Join(parts, "&")
+	return r.String()
 }
 
 // checkResponse checks the API response for non-2xx HTTP status codes.
