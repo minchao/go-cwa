@@ -166,6 +166,7 @@ type Location struct {
 // DataSetType identifies whether a township forecast dataset covers 3 days or 1 week.
 type DataSetType int
 
+// DataSetType values.
 const (
 	DataSetTypeFTW3Day DataSetType = iota
 	DataSetTypeFTW7Day

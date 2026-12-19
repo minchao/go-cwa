@@ -176,7 +176,7 @@ func TestForecastsService_httpErrorPreservesResponse(t *testing.T) {
 	t.Parallel()
 	c, mux := newTestServer(t)
 
-	mux.HandleFunc(fmt.Sprintf("/api/v1/rest/datastore/%s", F36HW), func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(fmt.Sprintf("/api/v1/rest/datastore/%s", F36HW), func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		_, _ = w.Write([]byte("too many requests"))
 	})

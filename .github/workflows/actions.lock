@@ -11,6 +11,7 @@ workflows:
         - 'actions/setup-go@v7.1.0'
         - 'codecov/codecov-action@v7.1.1'
         - 'golangci/golangci-lint-action@v9.3.0'
+        - 'wagoid/commitlint-github-action@v6.2.1'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
@@ -44,3 +45,8 @@ dependencies:
         commit: 'sha1-a4f02ab5355a589de60d917a659ce617ed19b3de'
         owner_id: 24697112
         repo_id: 209873006
+    'wagoid/commitlint-github-action@v6.2.1':
+        ref: 'v6.2.1'
+        commit: 'sha1-b948419dd99f3fd78a6548d48f94e3df7f6bf3ed'
+        owner_id: 7467450
+        repo_id: 212203144

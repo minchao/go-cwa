@@ -1,3 +1,4 @@
+// Command forecast prints township weather forecasts for selected locations.
 package main
 
 import (

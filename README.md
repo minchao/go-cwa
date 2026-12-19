@@ -78,7 +78,14 @@ Timestamps in responses are strings. Parse them with `cwa.ParseTime`, which acce
 t, err := cwa.ParseTime("2024-01-02 15:04:05")
 ```
 
-API errors are returned as `*cwa.ErrorResponse`. `Error()` truncates long bodies; the full body (up to 64 KiB) is kept in `ErrorResponse.Message`.
+API errors are returned as `*cwa.ErrorResponse`. `Message` holds the `message` field of a JSON error body (or the plain-text body), `RawBody` holds the body itself (up to 64 KiB), and `Error()` truncates long messages:
+
+```go
+var errResp *cwa.ErrorResponse
+if errors.As(err, &errResp) {
+	log.Println(errResp.StatusCode, errResp.Message)
+}
+```
 
 ## Implemented APIs (82 / 82 OpenAPI Endpoints)
 
@@ -129,6 +136,33 @@ API errors are returned as `*cwa.ErrorResponse`. `Error()` truncates long bodies
 * 透過 `Client.Datastore(ctx, dataID, opts, &out)` 可存取任意 `/api/v1/rest/datastore/{dataID}` 端點
 
 [CWA Open Data API documentation](https://opendata.cwa.gov.tw/dist/opendata-swagger.html) | [Developer Manual](https://opendata.cwa.gov.tw/devManual/instruction)
+
+## Development
+
+Requirements: Go (see `go.mod`), GNU Make, and [golangci-lint](https://golangci-lint.run/welcome/install/). actionlint runs through `go run`; `make actions-lock` needs the [gh-actions-lock](https://github.com/github/gh-actions-lock) extension.
+
+```console
+make help        # list all targets
+make test        # unit tests with race detector and coverage
+make lint        # golangci-lint
+make actionlint  # lint GitHub Actions workflows
+make check       # vet, lint, actionlint, and test
+```
+
+After changing anything under `.github/workflows/`, run `make actions-lock` to update `actions.lock`.
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) and are checked by commitlint in CI. When a pull request is squash merged, its title (or, for a single-commit PR, the commit title) becomes the commit message on `master`, so PR titles must follow the same format too.
+
+### Releasing
+
+Pushing a `v*` tag runs [GoReleaser](https://goreleaser.com/), which creates a GitHub Release with a changelog grouped by commit type since the previous tag. Choose the version from the commits since the last release: a breaking change (`!`) or `feat` bumps the minor version (before 1.0), and only `fix` bumps the patch version. Update `libraryVersion` in `cwa.go` (sent in the User-Agent) before tagging.
+
+```console
+git tag v0.3.0
+git push origin v0.3.0
+```
+
+See [GitHub Releases](https://github.com/minchao/go-cwa/releases) for the changelog.
 
 ## License
 
