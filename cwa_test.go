@@ -160,7 +160,7 @@ func TestClient_Do_ioWriter(t *testing.T) {
 	t.Parallel()
 	c, mux := newTestServer(t)
 
-	mux.HandleFunc("/raw", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/raw", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = fmt.Fprint(w, "<xml>ok</xml>")
 	})
 
@@ -184,15 +184,17 @@ func TestClient_Do_httpErrors(t *testing.T) {
 	t.Parallel()
 
 	statuses := []struct {
-		code int
-		body string
+		code    int
+		body    string
+		wantMsg string
 	}{
-		{http.StatusBadRequest, `{"message":"bad request"}`},
-		{http.StatusUnauthorized, "401 Forbidden: Authorization key is not correct."},
-		{http.StatusNotFound, `{"message":"Resource not found."}`},
-		{http.StatusTooManyRequests, "rate limit exceeded"},
-		{http.StatusInternalServerError, `{"message":"Under maintenance"}`},
-		{http.StatusServiceUnavailable, ""},
+		{http.StatusBadRequest, `{"message":"bad request"}`, "bad request"},
+		{http.StatusUnauthorized, "401 Forbidden: Authorization key is not correct.", "401 Forbidden: Authorization key is not correct."},
+		{http.StatusNotFound, `{"message":"Resource not found."}`, "Resource not found."},
+		{http.StatusTooManyRequests, "rate limit exceeded", "rate limit exceeded"},
+		{http.StatusInternalServerError, `{"message":"Under maintenance"}`, "Under maintenance"},
+		{http.StatusBadGateway, "<html><body>502 Bad Gateway</body></html>", "Bad Gateway"},
+		{http.StatusServiceUnavailable, "", "Service Unavailable"},
 	}
 
 	for _, tc := range statuses {
@@ -201,7 +203,7 @@ func TestClient_Do_httpErrors(t *testing.T) {
 			t.Parallel()
 			c, mux := newTestServer(t)
 
-			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+			mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(tc.code)
 				_, _ = fmt.Fprint(w, tc.body)
 			})
@@ -220,12 +222,11 @@ func TestClient_Do_httpErrors(t *testing.T) {
 				t.Fatalf("expected *ErrorResponse, got %T", err)
 			}
 
-			wantMsg := tc.body
-			if wantMsg == "" {
-				wantMsg = http.StatusText(tc.code)
+			if errResp.Message != tc.wantMsg {
+				t.Errorf("ErrorResponse.Message = %q, want %q", errResp.Message, tc.wantMsg)
 			}
-			if errResp.Message != wantMsg {
-				t.Errorf("ErrorResponse.Message = %q, want %q", errResp.Message, wantMsg)
+			if string(errResp.RawBody) != tc.body {
+				t.Errorf("ErrorResponse.RawBody = %q, want %q", errResp.RawBody, tc.body)
 			}
 			if !strings.Contains(errResp.Error(), fmt.Sprintf("%d", tc.code)) {
 				t.Errorf("ErrorResponse.Error() = %q, expected status code %d", errResp.Error(), tc.code)
@@ -238,7 +239,7 @@ func TestClient_Do_noContentDecodeError(t *testing.T) {
 	t.Parallel()
 	c, mux := newTestServer(t)
 
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
@@ -261,7 +262,7 @@ func TestClient_Do_contextWithCancel(t *testing.T) {
 	t.Parallel()
 	c, mux := newTestServer(t)
 
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
 
@@ -421,8 +422,8 @@ func Test_checkResponse_limitsBody(t *testing.T) {
 	if !errors.As(checkResponse(res), &errResp) {
 		t.Fatal("expected *ErrorResponse")
 	}
-	if len(errResp.Message) != maxErrorBodyBytes {
-		t.Errorf("len(Message) = %d, want %d", len(errResp.Message), maxErrorBodyBytes)
+	if len(errResp.RawBody) != maxErrorBodyBytes {
+		t.Errorf("len(RawBody) = %d, want %d", len(errResp.RawBody), maxErrorBodyBytes)
 	}
 }
 
@@ -471,5 +472,27 @@ func TestClient_Do_transportErrorRedactsKey(t *testing.T) {
 	var urlErr *url.Error
 	if !errors.As(err, &urlErr) {
 		t.Errorf("expected *url.Error, got %T", err)
+	}
+}
+
+func Test_errorMessage(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct{ body, want string }{
+		{`{"message":"Resource not found."}`, "Resource not found."},
+		{`{"error":"invalid parameter"}`, "invalid parameter"},
+		{`{"message":"m","error":"e"}`, "m"},
+		{`{"success":"false"}`, `{"success":"false"}`},
+		{"  plain text\n", "plain text"},
+		{"<!DOCTYPE html><html></html>", ""},
+		{"\ufeff<html></html>", ""},
+		{`{"message":"  ","error":"e"}`, "e"},
+		{`{"message":"  "}`, `{"message":"  "}`},
+		{"", ""},
+	}
+	for _, tc := range tests {
+		if got := errorMessage([]byte(tc.body)); got != tc.want {
+			t.Errorf("errorMessage(%q) = %q, want %q", tc.body, got, tc.want)
+		}
 	}
 }

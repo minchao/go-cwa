@@ -1,3 +1,4 @@
+// Package cwa provides a client for the Taiwan Central Weather Administration (CWA) Open Data API.
 package cwa
 
 import (
@@ -187,12 +188,19 @@ func (c *Client) datastoreURL(dataID string, opts any) (string, error) {
 // ErrorResponse reports an error caused by an API request.
 type ErrorResponse struct {
 	*http.Response
+
+	// Message is the error message: the "message" (or "error") field of a JSON
+	// body, the body itself when it is plain text, or the HTTP status text when
+	// the body is empty or HTML.
 	Message string
+
+	// RawBody is the response body, up to 64 KiB. (Response.Body is already closed.)
+	RawBody []byte
 }
 
 // Error returns a one-line description of the error. The message is truncated to
-// maxErrorMessageRunes runes; the full body is kept in Message. An Authorization
-// query parameter in the request URL is redacted.
+// maxErrorMessageRunes runes. An Authorization query parameter in the request URL
+// is redacted.
 func (e *ErrorResponse) Error() string {
 	msg := truncateMessage(e.Message, maxErrorMessageRunes)
 	if e.Response != nil && e.Request != nil {
@@ -259,16 +267,40 @@ func checkResponse(r *http.Response) error {
 	errorResponse := &ErrorResponse{Response: r}
 	if r.Body != nil {
 		data, err := io.ReadAll(io.LimitReader(r.Body, maxErrorBodyBytes))
+		errorResponse.RawBody = data
 		if err != nil {
 			errorResponse.Message = fmt.Sprintf("reading body: %v", err)
 		} else {
-			errorResponse.Message = strings.TrimSpace(string(data))
+			errorResponse.Message = errorMessage(data)
 		}
 	}
 	if errorResponse.Message == "" {
 		errorResponse.Message = http.StatusText(r.StatusCode)
 	}
 	return errorResponse
+}
+
+// errorMessage extracts the error message from a response body: the "message"
+// or "error" field of a JSON object, otherwise the trimmed body. An HTML body,
+// such as a gateway error page, gives "".
+func errorMessage(body []byte) string {
+	var v struct {
+		Message string `json:"message"`
+		Error   string `json:"error"`
+	}
+	if json.Unmarshal(body, &v) == nil {
+		if msg := strings.TrimSpace(v.Message); msg != "" {
+			return msg
+		}
+		if msg := strings.TrimSpace(v.Error); msg != "" {
+			return msg
+		}
+	}
+	msg := strings.TrimSpace(strings.TrimPrefix(string(body), "\ufeff"))
+	if strings.HasPrefix(msg, "<") {
+		return ""
+	}
+	return msg
 }
 
 // decodeResponse decodes a JSON API response body into to.

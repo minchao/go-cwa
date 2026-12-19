@@ -8,8 +8,12 @@ import (
 const (
 	// F36HW is the 36-hour general weather forecast dataset ID.
 	F36HW = "F-C0032-001"
+)
 
-	// Township weather forecast dataset IDs (3-day and 1-week per county/city).
+// Township weather forecast dataset IDs: 3-day and 1-week per county/city
+// (F-D0047-001 to F-D0047-087), all of Taiwan (F-D0047-089, F-D0047-091), and
+// the multi-dataset query endpoint (F-D0047-093).
+const (
 	FTW3DayYilanCounty      = "F-D0047-001"
 	FTW7DayYilanCounty      = "F-D0047-003"
 	FTW3DayTaoyuanCity      = "F-D0047-005"
