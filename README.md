@@ -72,6 +72,14 @@ _, err := client.Datastore(context.Background(), "A-B0063-001", &cwa.SunriseSuns
 }, &raw)
 ```
 
+Timestamps in responses are strings. Parse them with `cwa.ParseTime`, which accepts both RFC 3339 (`2024-01-02T15:04:05+08:00`) and the offset-less forms (`2024-01-02 15:04:05`, `2024-01-02`) as Taipei time. `cwa.Taipei` is the fixed UTC+8 zone, independent of the system tz database:
+
+```go
+t, err := cwa.ParseTime("2024-01-02 15:04:05")
+```
+
+API errors are returned as `*cwa.ErrorResponse`. `Error()` truncates long bodies; the full body (up to 64 KiB) is kept in `ErrorResponse.Message`.
+
 ## Implemented APIs (82 / 82 OpenAPI Endpoints)
 
 ### 預報（Forecasts & TideForecasts）

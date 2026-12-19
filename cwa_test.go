@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func newTestServer(t *testing.T) (*Client, *http.ServeMux) {
@@ -344,5 +345,131 @@ func Test_checkResponse(t *testing.T) {
 	}
 	if got, want := errResp.Error(), "GET /test: 404 data not found"; got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
+	}
+}
+
+func TestErrorResponse_Error_truncates(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("天氣", maxErrorMessageRunes) // 2*n runes, multi-byte
+	e := &ErrorResponse{
+		Response: &http.Response{
+			Request:    &http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/test"}},
+			StatusCode: http.StatusBadGateway,
+		},
+		Message: long,
+	}
+
+	got := e.Error()
+	if !utf8.ValidString(got) {
+		t.Fatalf("Error() is not valid UTF-8: %q", got)
+	}
+	wantPrefix := "GET /test: 502 " + string([]rune(long)[:maxErrorMessageRunes]) + "…"
+	if !strings.HasPrefix(got, wantPrefix) {
+		t.Errorf("Error() = %q, want prefix %q", got, wantPrefix)
+	}
+	if want := fmt.Sprintf("(truncated, %d bytes)", len(long)); !strings.HasSuffix(got, want) {
+		t.Errorf("Error() = %q, want suffix %q", got, want)
+	}
+	if e.Message != long {
+		t.Error("Message was modified")
+	}
+}
+
+func TestErrorResponse_Error_shortMessageUnchanged(t *testing.T) {
+	t.Parallel()
+
+	msg := strings.Repeat("a", maxErrorMessageRunes)
+	e := &ErrorResponse{Response: &http.Response{StatusCode: http.StatusNotFound}, Message: msg}
+	if got, want := e.Error(), "404 "+msg; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+}
+
+func TestErrorResponse_Error_redactsAuthorization(t *testing.T) {
+	t.Parallel()
+
+	u, _ := url.Parse("https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-C0032-001?Authorization=secret-key&format=JSON")
+	e := &ErrorResponse{
+		Response: &http.Response{
+			Request:    &http.Request{Method: http.MethodGet, URL: u},
+			StatusCode: http.StatusUnauthorized,
+		},
+		Message: "unauthorized",
+	}
+
+	got := e.Error()
+	if strings.Contains(got, "secret-key") {
+		t.Errorf("Error() leaks key: %q", got)
+	}
+	if !strings.Contains(got, "Authorization=REDACTED") || !strings.Contains(got, "format=JSON") {
+		t.Errorf("Error() = %q, want redacted Authorization and other params kept", got)
+	}
+	if u.Query().Get("Authorization") != "secret-key" {
+		t.Error("request URL was modified")
+	}
+}
+
+func Test_checkResponse_limitsBody(t *testing.T) {
+	t.Parallel()
+
+	res := &http.Response{
+		StatusCode: http.StatusBadGateway,
+		Body:       io.NopCloser(strings.NewReader(strings.Repeat("x", maxErrorBodyBytes+100))),
+	}
+	var errResp *ErrorResponse
+	if !errors.As(checkResponse(res), &errResp) {
+		t.Fatal("expected *ErrorResponse")
+	}
+	if len(errResp.Message) != maxErrorBodyBytes {
+		t.Errorf("len(Message) = %d, want %d", len(errResp.Message), maxErrorBodyBytes)
+	}
+}
+
+func Test_redactURL(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct{ in, want string }{
+		{"/x", "/x"},
+		{"/x?format=JSON", "/x?format=JSON"},
+		{"/x?format=JSON&Authorization=CWA-KEY", "/x?format=JSON&Authorization=REDACTED"},
+		{"/x?authorization=CWA-KEY", "/x?Authorization=REDACTED"},
+		{"/x?Authorization=CWA-KEY;x", "/x?Authorization=REDACTED"},
+		{"/x?Authorization=CWA-KEY%zz&a=1", "/x?Authorization=REDACTED&a=1"},
+		{"/x?Authoriz%61tion=CWA-KEY", "/x?Authorization=REDACTED"},
+		{"/x?Authorization", "/x?Authorization=REDACTED"},
+	}
+	for _, tc := range tests {
+		u, err := url.Parse(tc.in)
+		if err != nil {
+			t.Fatalf("url.Parse(%q): %v", tc.in, err)
+		}
+		if got := redactURL(u); got != tc.want {
+			t.Errorf("redactURL(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	if got := redactURL(nil); got != "" {
+		t.Errorf("redactURL(nil) = %q, want empty", got)
+	}
+}
+
+func TestClient_Do_transportErrorRedactsKey(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close() // connections now fail
+
+	c := NewClient("", nil)
+	c.BaseURL, _ = url.Parse(srv.URL + "/")
+	_, err := c.Get(context.Background(), "/x?Authorization=CWA-SECRET", nil)
+	if err == nil {
+		t.Fatal("expected transport error")
+	}
+	if strings.Contains(err.Error(), "CWA-SECRET") {
+		t.Errorf("error leaks key: %v", err)
+	}
+	var urlErr *url.Error
+	if !errors.As(err, &urlErr) {
+		t.Errorf("expected *url.Error, got %T", err)
 	}
 }
